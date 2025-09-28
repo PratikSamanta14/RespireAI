@@ -42,6 +42,64 @@ export default function Predict() {
   const [patientDetails, setPatientDetails] = useState<PatientDetails | null>(null);
   const [userEmail, setUserEmail] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Mode: 'upload' or 'record'
+  const [mode, setMode] = useState<'upload' | 'record'>('upload');
+  // Recording state
+  const [isRecording, setIsRecording] = useState(false);
+  const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
+  const [recordedChunks, setRecordedChunks] = useState<Blob[]>([]);
+  const [recordedFile, setRecordedFile] = useState<File | null>(null);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
+  // Start recording
+  const startRecording = async () => {
+    setRecordingError(null);
+    setRecordedChunks([]);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      setMediaRecorder(recorder);
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) setRecordedChunks((prev) => [...prev, e.data]);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+        const file = new File([blob], `recording_${Date.now()}.webm`, { type: 'audio/webm' });
+        setRecordedFile(file);
+        setUploadTime(new Date().toLocaleString());
+      };
+      recorder.start();
+      setIsRecording(true);
+    } catch (err) {
+      setRecordingError('Could not access microphone.');
+    }
+  };
+
+  // Stop recording
+  const stopRecording = () => {
+    if (mediaRecorder && isRecording) {
+      mediaRecorder.stop();
+      setIsRecording(false);
+    }
+  };
+
+  // Send recorded audio to backend using /predict/record
+  const handleSendRecording = async () => {
+    if (!recordedFile) return;
+    setLoading(true);
+    setPrediction(null);
+    setError(null);
+    const startTime = Date.now();
+    try {
+      const result = await ApiService.predictRecordedAudio(recordedFile);
+      setPrediction(result);
+      setAnalysisTime(`${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+    } catch (err) {
+      console.error("Error:", err);
+      setError(err instanceof Error ? err.message : "Could not analyze recorded audio");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Check authentication and load patient details on component mount
   useEffect(() => {
@@ -247,57 +305,123 @@ export default function Predict() {
           </span>
         </div>
 
+        {/* Mode Selection */}
+        <div className="flex justify-center mb-8 gap-4">
+          <Button
+            variant={mode === 'upload' ? 'default' : 'outline'}
+            onClick={() => setMode('upload')}
+            className="flex items-center gap-2"
+          >
+            <Upload className="h-5 w-5" /> Upload File
+          </Button>
+          <Button
+            variant={mode === 'record' ? 'default' : 'outline'}
+            onClick={() => setMode('record')}
+            className="flex items-center gap-2"
+          >
+            <Mic className="h-5 w-5" /> Record Audio
+          </Button>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 w-full">
           {/* Upload Section */}
-          <Card className="w-full bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-lg">
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center space-x-2 text-gray-900 dark:text-white text-xl">
-                <Upload className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                <span>Upload Audio File</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div
-                className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-8 text-center hover:border-blue-400 dark:hover:border-blue-500 transition-colors cursor-pointer bg-gray-50 dark:bg-gray-700"
-                onDragOver={handleDragOver}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <FileAudio className="h-12 w-12 mx-auto text-gray-400 dark:text-gray-500 mb-4" />
-                <p className="text-gray-600 dark:text-gray-300 mb-2">
-                  {selectedFile ? selectedFile.name : "Click to select or drag audio file here"}
-                </p>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Supports: WAV, MP3, M4A, FLAC</p>
-              </div>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="audio/*"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-
-              {selectedFile && (
-                <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
-                  <div className="flex items-center space-x-2">
-                    <FileAudio className="h-4 w-4 text-blue-500" />
-                    <span className="text-sm font-medium text-gray-900 dark:text-white">{selectedFile.name}</span>
-                  </div>
-                  <Badge variant="secondary" className="bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-300">
-                    {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
-                  </Badge>
+          {mode === 'upload' && (
+            <Card className="w-full bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-lg">
+              <CardHeader className="pb-4">
+                <CardTitle className="flex items-center space-x-2 text-gray-900 dark:text-white text-xl">
+                  <Upload className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                  <span>Upload Audio File</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div
+                  className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-8 text-center hover:border-blue-400 dark:hover:border-blue-500 transition-colors cursor-pointer bg-gray-50 dark:bg-gray-700"
+                  onDragOver={handleDragOver}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <FileAudio className="h-12 w-12 mx-auto text-gray-400 dark:text-gray-500 mb-4" />
+                  <p className="text-gray-600 dark:text-gray-300 mb-2">
+                    {selectedFile ? selectedFile.name : "Click to select or drag audio file here"}
+                  </p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">Supports: WAV, MP3, M4A, FLAC</p>
                 </div>
-              )}
 
-              {error && (
-                <Alert variant="destructive">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-            </CardContent>
-          </Card>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="audio/*"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+
+                {selectedFile && (
+                  <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                    <div className="flex items-center space-x-2">
+                      <FileAudio className="h-4 w-4 text-blue-500" />
+                      <span className="text-sm font-medium text-gray-900 dark:text-white">{selectedFile.name}</span>
+                    </div>
+                    <Badge variant="secondary" className="bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-300">
+                      {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                    </Badge>
+                  </div>
+                )}
+
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+              </CardContent>
+            </Card>
+          )}
+          {/* Record Section */}
+          {mode === 'record' && (
+            <Card className="w-full bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-lg">
+              <CardHeader className="pb-4">
+                <CardTitle className="flex items-center space-x-2 text-gray-900 dark:text-white text-xl">
+                  <Mic className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                  <span>Record Audio</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex flex-col items-center justify-center gap-4 py-6">
+                  {!isRecording ? (
+                    <Button onClick={startRecording} className="flex items-center gap-2">
+                      <Mic className="h-5 w-5" /> Start Recording
+                    </Button>
+                  ) : (
+                    <Button onClick={stopRecording} variant="destructive" className="flex items-center gap-2">
+                      <Mic className="h-5 w-5 animate-pulse" /> Stop Recording
+                    </Button>
+                  )}
+                  {isRecording && <p className="text-blue-500">Recording... Speak into your mic.</p>}
+                  {recordingError && (
+                    <Alert variant="destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription>{recordingError}</AlertDescription>
+                    </Alert>
+                  )}
+                  {recordedFile && !isRecording && (
+                    <div className="flex flex-col items-center gap-2">
+                      <audio controls src={URL.createObjectURL(recordedFile)} className="mb-2" />
+                      <Button onClick={handleSendRecording} className="flex items-center gap-2">
+                        <Upload className="h-4 w-4" /> Send for Prediction
+                      </Button>
+                      <span className="text-xs text-gray-500">{recordedFile.name} ({(recordedFile.size / 1024 / 1024).toFixed(2)} MB)</span>
+                    </div>
+                  )}
+                </div>
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Results Section */}
           <Card className="w-full bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-lg">

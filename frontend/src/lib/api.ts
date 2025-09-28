@@ -30,6 +30,23 @@ export class ApiService {
     return response.json();
   }
 
+  static async predictRecordedAudio(file: File): Promise<PredictionResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await fetch(`${API_BASE_URL}/predict/record`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const errorData: ApiError = await response.json();
+      throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+    }
+
+    return response.json();
+  }
+
   static async healthCheck(): Promise<{ status: string; message: string; model_status: string }> {
     const response = await fetch(`${API_BASE_URL}/health`);
     
