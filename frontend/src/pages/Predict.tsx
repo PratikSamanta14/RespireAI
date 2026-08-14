@@ -5,7 +5,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Upload, Mic, FileAudio, AlertCircle, CheckCircle, Download, FileText, FileDown, LogOut, User } from "lucide-react";
 import { ApiService, PredictionResponse } from "@/lib/api";
-import { downloadReport, downloadPDFReport, ReportData, PatientDetails } from "@/lib/report";
+import { downloadReport, downloadPDFReport, ReportData, PatientDetails, resolveReportSourceFile } from "@/lib/report";
 import { useNavigate } from "react-router-dom";
 
 // Respiratory disease / breathing condition labels
@@ -189,14 +189,18 @@ export default function Predict() {
   };
 
   const handleDownloadReport = async (format: 'text' | 'pdf') => {
-    if (!prediction || !selectedFile) return;
-    
+    const sourceFile = resolveReportSourceFile(selectedFile, recordedFile);
+    if (!prediction || !sourceFile) {
+      setError('No audio file is available to generate a report yet.');
+      return;
+    }
+
     setDownloadingReport(true);
     try {
       const reportData: ReportData = {
         prediction,
-        fileName: selectedFile.name,
-        fileSize: `${(selectedFile.size / 1024 / 1024).toFixed(2)} MB`,
+        fileName: sourceFile.name,
+        fileSize: `${(sourceFile.size / 1024 / 1024).toFixed(2)} MB`,
         uploadTime,
         analysisTime,
         patientDetails: patientDetails || undefined

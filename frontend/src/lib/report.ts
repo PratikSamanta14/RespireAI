@@ -134,6 +134,10 @@ Please monitor symptoms and consult a healthcare professional if concerned.`;
   }
 };
 
+export const resolveReportSourceFile = (selectedFile: File | null, recordedFile: File | null): File | null => {
+  return selectedFile ?? recordedFile ?? null;
+};
+
 export const downloadReport = (reportData: ReportData) => {
   const report = generateReport(reportData);
   const blob = new Blob([report], { type: 'text/plain' });
