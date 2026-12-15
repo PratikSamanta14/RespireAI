@@ -52,4 +52,4 @@ Notes about model files
 
 ## License
 
-Specify a license here (e.g., MIT) if you want to make the project open source.
+This project is made open sourced, and is open to contributions. 
