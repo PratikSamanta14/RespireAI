@@ -167,6 +167,8 @@ async def predict(file: UploadFile = File(...)):
                 "raw_predictions": predictions.tolist()
             })
         else:
+            raw_predictions = np.asarray(predictions[0]).reshape(-1).tolist()
+
             if len(predictions.shape) == 1:
                 predicted_class_index = int(predictions[0])
                 confidence = 1.0
@@ -185,7 +187,7 @@ async def predict(file: UploadFile = File(...)):
                 "label": LABELS[predicted_class_index],
                 "description": DESCRIPTIONS[predicted_class_index],
                 "confidence": round(confidence, 4),
-                "raw_predictions": predictions.tolist()
+                "raw_predictions": raw_predictions
             })
     except Exception as e:
         fastapi_logger.error(f"Prediction error: {e}", exc_info=True)
